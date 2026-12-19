@@ -275,6 +275,9 @@ class LLMGenerationManager:
                 next_obs_ids
             )
             
+        # Freeze the per-example count before the final, no-search generation step.
+        executed_search_calls = valid_search_stats.clone()
+
         # final LLM rollout
         if active_mask.sum():
             rollings.batch = self.tensor_fn.cut_to_effective_len(
@@ -316,7 +319,9 @@ class LLMGenerationManager:
         
         print("ACTIVE_TRAJ_NUM:", active_num_list)
         
-        return self._compose_final_output(original_left_side, original_right_side, meta_info)
+        output = self._compose_final_output(original_left_side, original_right_side, meta_info)
+        output.batch["executed_search_calls"] = executed_search_calls.to(output.batch["responses"].device)
+        return output
 
     def _compose_final_output(self, left_side: Dict,
                             right_side: Dict,

@@ -274,6 +274,9 @@ def compute_data_metrics(batch, use_critic=True):
         metrics['env/ratio_of_valid_action'] = float((np.array(batch.meta_info['valid_action_stats'], dtype=np.int16) / np.array(batch.meta_info['turns_stats'], dtype=np.int16)).mean())
     if 'valid_search_stats' in batch.meta_info:
         metrics['env/number_of_valid_search'] = float(np.array(batch.meta_info['valid_search_stats'], dtype=np.int16).mean())
+    # This counter excludes the final generation step with search disabled.
+    if 'executed_search_calls' in batch.batch.keys():
+        metrics['env/executed_search_calls_mean'] = batch.batch['executed_search_calls'].float().mean().item()
 
 
     return metrics

@@ -15,9 +15,13 @@
 Note that we don't combine the main with ray_trainer as ray_trainer is used by other main.
 """
 
+# Modified from upstream Search-R1 to add optional per-search reward cost.
+import os
+
 from verl import DataProto
 import torch
 from verl.utils.reward_score import qa_em
+from verl.utils.reward_score.search_budget import cost_adjusted_score, parse_search_call_cost
 from verl.trainer.ppo.ray_trainer import RayPPOTrainer
 import re
 import numpy as np
@@ -33,10 +37,11 @@ class RewardManager():
     """The reward manager.
     """
 
-    def __init__(self, tokenizer, num_examine, format_score=0.) -> None:
+    def __init__(self, tokenizer, num_examine, format_score=0., search_call_cost=0.) -> None:
         self.tokenizer = tokenizer
         self.num_examine = num_examine  # the number of batches of decoded responses to print to the console
         self.format_score = format_score
+        self.search_call_cost = search_call_cost
 
     def __call__(self, data: DataProto):
         """We will expand this function gradually based on the available datasets"""
@@ -77,6 +82,15 @@ class RewardManager():
 
             score = compute_score_fn(solution_str=sequences_str, ground_truth=ground_truth, format_score=self.format_score)
 
+            if valid_response_length.item() == 0:
+                continue
+            if self.search_call_cost:
+                if "executed_search_calls" not in data_item.batch.keys():
+                    raise ValueError("SEARCH_CALL_COST requires Search-R1 multi-turn search (search=True)")
+                score = cost_adjusted_score(
+                    score, int(data_item.batch["executed_search_calls"].item()), self.search_call_cost
+                )
+
             reward_tensor[i, valid_response_length - 1] = score
             # all_scores.append(score)
 
@@ -105,7 +119,10 @@ import hydra
 def main(config):
     if not ray.is_initialized():
         # this is for local ray cluster
-        ray.init(runtime_env={'env_vars': {'TOKENIZERS_PARALLELISM': 'true', 'NCCL_DEBUG': 'WARN'}})
+        ray.init(runtime_env={'env_vars': {
+            'TOKENIZERS_PARALLELISM': 'true', 'NCCL_DEBUG': 'WARN',
+            'SEARCH_CALL_COST': os.environ.get('SEARCH_CALL_COST', '0'),
+        }})
 
     ray.get(main_task.remote(config))
 
@@ -180,7 +197,8 @@ def main_task(config):
         role_worker_mapping[Role.RewardModel] = ray.remote(RewardModelWorker)
         mapping[Role.RewardModel] = global_pool_id
 
-    reward_fn = RewardManager(tokenizer=tokenizer, num_examine=0)
+    search_call_cost = parse_search_call_cost(os.environ.get("SEARCH_CALL_COST", "0"))
+    reward_fn = RewardManager(tokenizer=tokenizer, num_examine=0, search_call_cost=search_call_cost)
 
     # Note that we always use function-based RM for validation
     val_reward_fn = RewardManager(tokenizer=tokenizer, num_examine=1)

@@ -1,3 +1,13 @@
+# Search-R1 Budget
+
+基于 [Search-R1](https://github.com/PeterGriffinJin/Search-R1) 的成本感知 GRPO 实验。记录每条多轮轨迹中实际执行的检索次数，通过 `SEARCH_CALL_COST` 给训练奖励加工具成本。验证仍使用上游答案 EM。
+
+- [改动说明、复现命令和 CPU 实验](lab/README.md)
+- 训练日志新增 `env/executed_search_calls_mean`。
+- 真实 LLM 训练与评测尚未运行。
+
+---
+
 # Search-R1: Train your LLMs to reason and call a search engine with reinforcement learning
 
 <div align="center">
